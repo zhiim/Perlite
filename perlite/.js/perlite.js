@@ -1168,11 +1168,44 @@ $(document).ready(function () {
     $('.metadata-container').addClass('is-collapsed');
   }
 
-  // light mode
-  if (localStorage.getItem('lightMode') === 'true') {
-    $('body').removeClass('theme-dark')
-    $('body').addClass('theme-light')
-    $('.darkModeOption').removeClass('is-enabled')
+  // color scheme
+  var systemColorScheme = window.matchMedia('(prefers-color-scheme: dark)');
+  var selectedColorScheme = localStorage.getItem('colorScheme');
+
+  // Migrate the previous lightMode preference.
+  if (selectedColorScheme !== 'system' && selectedColorScheme !== 'light' && selectedColorScheme !== 'dark') {
+    if (localStorage.getItem('lightMode') === 'true') {
+      selectedColorScheme = 'light';
+    } else if (localStorage.getItem('lightMode') === 'false') {
+      selectedColorScheme = 'dark';
+    } else {
+      selectedColorScheme = 'system';
+    }
+
+    localStorage.setItem('colorScheme', selectedColorScheme);
+    localStorage.removeItem('lightMode');
+  }
+
+  function applyColorScheme(colorScheme) {
+    var useDarkMode = colorScheme === 'dark' || (colorScheme === 'system' && systemColorScheme.matches);
+
+    $('body').toggleClass('theme-dark', useDarkMode);
+    $('body').toggleClass('theme-light', !useDarkMode);
+  }
+
+  $('#colorSchemeDropdown').val(selectedColorScheme);
+  applyColorScheme(selectedColorScheme);
+
+  function handleSystemColorSchemeChange(e) {
+    if (localStorage.getItem('colorScheme') === 'system') {
+      applyColorScheme(e.matches ? 'dark' : 'light');
+    }
+  }
+
+  if (systemColorScheme.addEventListener) {
+    systemColorScheme.addEventListener('change', handleSystemColorSchemeChange);
+  } else {
+    systemColorScheme.addListener(handleSystemColorSchemeChange);
   }
 
   // popUp Setting
@@ -1620,25 +1653,11 @@ $(document).ready(function () {
     }
   });
 
-  // Darkmode / Lightmode change
-  $('.darkModeOption').click(function (e) {
-    e.preventDefault();
-    target = $('.darkModeOption')
-
-    if (target.hasClass('is-enabled')) {
-      target.removeClass('is-enabled')
-
-      $('body').removeClass('theme-dark')
-      $('body').addClass('theme-light')
-      localStorage.setItem('lightMode', 'true');
-
-    } else {
-      target.addClass('is-enabled')
-      $('body').removeClass('theme-light')
-      $('body').addClass('theme-dark')
-      localStorage.removeItem('lightMode');
-
-    }
+  // Color scheme change
+  $('#colorSchemeDropdown').change(function (e) {
+    selectedColorScheme = $(e.target).val();
+    localStorage.setItem('colorScheme', selectedColorScheme);
+    applyColorScheme(selectedColorScheme);
   });
 
   // PopUp change (mobile only)

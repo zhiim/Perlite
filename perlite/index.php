@@ -889,14 +889,17 @@ $jsonGraphData = getfullGraph($rootDir);
 
                     </div>
 
-                    <div class="setting-item mod-toggle">
+                    <div class="setting-item">
                         <div class="setting-item-info">
-                            <div class="setting-item-name">Dark mode</div>
-                            <div class="setting-item-description">Choose Perlite's default color scheme.</div>
+                            <div class="setting-item-name">Color scheme</div>
+                            <div class="setting-item-description">Follow the system setting or choose a fixed color scheme.</div>
                         </div>
                         <div class="setting-item-control">
-                            <div class="checkbox-container is-enabled darkModeOption"><input type="checkbox"
-                                    tabindex="0"></div>
+                            <select id="colorSchemeDropdown" class="dropdown">
+                                <option value="system">Follow system</option>
+                                <option value="light">Light</option>
+                                <option value="dark">Dark</option>
+                            </select>
                         </div>
                     </div>
 
