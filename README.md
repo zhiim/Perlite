@@ -29,7 +29,7 @@ If you want to discuss Perlite you can join the [Perlite Discord Server](https:/
 - Obsidian Themes Support
 - Fully Responsive
 - No manual parsing or converting necessary
-- Full interactive Graph
+- Full interactive Graph for Obsidian wikilinks and standard Markdown internal links
 - LaTeX and Mermaid Support
 - Link to Obsidian Vault
 - Search

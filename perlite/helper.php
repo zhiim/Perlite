@@ -499,6 +499,223 @@ function getDisplayTitle($filePath) {
     return getFileInfos($filePath)[1];
 }
 
+function getGraphNotes($rootDir)
+{
+	global $avFiles;
+	global $useZettelkastenFilenames;
+
+	$notes = array();
+
+	foreach (array_unique($avFiles) as $requestPath) {
+		$relativePath = ltrim(str_replace('\\', '/', $requestPath), '/');
+		$filePath = $rootDir . '/' . $relativePath . '.md';
+
+		if ($relativePath === '' || !is_file($filePath)) {
+			continue;
+		}
+
+		$notes[$relativePath] = array(
+			'filePath' => $filePath,
+			'fileName' => $useZettelkastenFilenames ? getDisplayTitle($filePath) : getFileInfos($filePath)[1],
+		);
+	}
+
+	uksort($notes, 'strnatcasecmp');
+	return $notes;
+}
+
+function getGraphSourceHash($notes, $metadataFile)
+{
+	$parts = array('perlite-graph-markdown-links-v1');
+
+	foreach ($notes as $relativePath => $note) {
+		$parts[] = $relativePath . '|' . filemtime($note['filePath']) . '|' . filesize($note['filePath']);
+	}
+
+	if (is_file($metadataFile)) {
+		$parts[] = 'metadata|' . md5_file($metadataFile);
+	}
+
+	return hash('sha256', implode("\n", $parts));
+}
+
+function stripGraphCode($content)
+{
+	$content = preg_replace('/<!--.*?-->/s', '', $content);
+	$lines = preg_split('/\R/', $content);
+	$cleanLines = array();
+	$fenceCharacter = '';
+	$fenceLength = 0;
+
+	foreach ($lines as $line) {
+		if ($fenceCharacter !== '') {
+			$closingPattern = '/^[ \t]{0,3}' . preg_quote($fenceCharacter, '/') . '{' . $fenceLength . ',}[ \t]*$/';
+			if (preg_match($closingPattern, $line)) {
+				$fenceCharacter = '';
+				$fenceLength = 0;
+			}
+			continue;
+		}
+
+		if (preg_match('/^[ \t]{0,3}(`{3,}|~{3,})/', $line, $matches)) {
+			$fenceCharacter = $matches[1][0];
+			$fenceLength = strlen($matches[1]);
+			continue;
+		}
+
+		$cleanLines[] = preg_replace('/(`+).*?\1/u', '', $line);
+	}
+
+	return implode("\n", $cleanLines);
+}
+
+function normaliseGraphPath($path)
+{
+	$segments = array();
+	$path = str_replace('\\', '/', $path);
+
+	foreach (explode('/', $path) as $segment) {
+		if ($segment === '' || $segment === '.') {
+			continue;
+		}
+		if ($segment === '..') {
+			if (count($segments) === 0) {
+				return null;
+			}
+			array_pop($segments);
+			continue;
+		}
+		$segments[] = $segment;
+	}
+
+	return implode('/', $segments);
+}
+
+function cleanGraphLinkDestination($destination)
+{
+	$destination = trim(html_entity_decode($destination, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+	if (str_starts_with($destination, '<') && str_ends_with($destination, '>')) {
+		$destination = substr($destination, 1, -1);
+	}
+
+	if ($destination === '' || str_starts_with($destination, '#') || str_starts_with($destination, '//')) {
+		return null;
+	}
+	if (preg_match('#^[a-z][a-z0-9+.-]*:#i', $destination)) {
+		return null;
+	}
+
+	$destination = rawurldecode($destination);
+	$destination = preg_split('/[?#]/', $destination, 2)[0];
+	$destination = preg_replace('/\.md$/i', '', $destination);
+
+	return trim($destination);
+}
+
+function resolveGraphNotePath($sourcePath, $destination, $notePaths, $basenamePaths, $allowBasenameFallback = false)
+{
+	$destination = cleanGraphLinkDestination($destination);
+	if ($destination === null || $destination === '') {
+		return null;
+	}
+
+	$sourceDirectory = dirname($sourcePath);
+	if ($sourceDirectory === '.') {
+		$sourceDirectory = '';
+	}
+
+	$candidates = array();
+	if (str_starts_with($destination, '/')) {
+		$candidates[] = ltrim($destination, '/');
+	} else {
+		$candidates[] = ($sourceDirectory === '' ? '' : $sourceDirectory . '/') . $destination;
+		$candidates[] = $destination;
+	}
+
+	$rootSegments = explode('/', ltrim($destination, '/'));
+	if (count($rootSegments) > 1) {
+		array_shift($rootSegments);
+		$candidates[] = implode('/', $rootSegments);
+	}
+
+	foreach (array_unique($candidates) as $candidate) {
+		$candidate = normaliseGraphPath($candidate);
+		if ($candidate !== null && isset($notePaths[$candidate])) {
+			return $candidate;
+		}
+	}
+
+	if ($allowBasenameFallback) {
+		$basename = mb_basename(str_replace('\\', '/', $destination));
+		if (isset($basenamePaths[$basename]) && count($basenamePaths[$basename]) === 1) {
+			return $basenamePaths[$basename][0];
+		}
+	}
+
+	return null;
+}
+
+function extractGraphNoteLinks($content, $sourcePath, $notePaths, $basenamePaths)
+{
+	$content = stripGraphCode($content);
+	$destinations = array();
+
+	$anglePattern = "/(?<!!)\\[(?:[^\\[\\]\\r\\n]++|\\[[^\\[\\]\\r\\n]*\\])*\\]\\(\\s*<([^>\\r\\n]+)>(?:[ ]+(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'))?\\s*\\)/u";
+	if (preg_match_all($anglePattern, $content, $matches)) {
+		foreach ($matches[1] as $destination) {
+			$destinations[$destination] = false;
+		}
+	}
+
+	$inlinePattern = "/(?<!!)\\[(?:[^\\[\\]\\r\\n]++|\\[[^\\[\\]\\r\\n]*\\])*\\]\\(\\s*((?:[^ ()\\r\\n]++|\\([^ )\\r\\n]+\\))++)(?:[ ]+(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'))?\\s*\\)/u";
+	if (preg_match_all($inlinePattern, $content, $matches)) {
+		foreach ($matches[1] as $destination) {
+			$destinations[$destination] = false;
+		}
+	}
+
+	$definitions = array();
+	$definitionPattern = "/^[ \\t]{0,3}\\[([^]\\r\\n]+)\\]:[ \\t]*(?:<([^>\\r\\n]+)>|(\\S+))/mu";
+	if (preg_match_all($definitionPattern, $content, $matches, PREG_SET_ORDER)) {
+		foreach ($matches as $match) {
+			$id = strtolower(preg_replace('/\s+/', ' ', trim($match[1])));
+			$definitions[$id] = !empty($match[2]) ? $match[2] : $match[3];
+		}
+	}
+
+	$referencePattern = '/(?<!!)(?<!\[)\[([^]\r\n]+)\][ \t]*\[([^]\r\n]*)\](?!\])/u';
+	if (preg_match_all($referencePattern, $content, $matches, PREG_SET_ORDER)) {
+		foreach ($matches as $match) {
+			$id = $match[2] === '' ? $match[1] : $match[2];
+			$id = strtolower(preg_replace('/\s+/', ' ', trim($id)));
+			if (isset($definitions[$id])) {
+				$destinations[$definitions[$id]] = false;
+			}
+		}
+	}
+
+	$resolvedLinks = array();
+	foreach ($destinations as $destination => $_) {
+		$targetPath = resolveGraphNotePath($sourcePath, $destination, $notePaths, $basenamePaths);
+		if ($targetPath !== null && $targetPath !== $sourcePath) {
+			$resolvedLinks[$targetPath] = true;
+		}
+	}
+
+	if (preg_match_all('/(?<!!)\[\[([^]\r\n]+)\]\]/u', $content, $matches)) {
+		foreach ($matches[1] as $wikiLink) {
+			$wikiDestination = explode('|', $wikiLink, 2)[0];
+			$targetPath = resolveGraphNotePath($sourcePath, $wikiDestination, $notePaths, $basenamePaths, true);
+			if ($targetPath !== null && $targetPath !== $sourcePath) {
+				$resolvedLinks[$targetPath] = true;
+			}
+		}
+	}
+
+	return array_keys($resolvedLinks);
+}
+
 function getfullGraph($rootDir)
 {
 
@@ -508,28 +725,91 @@ function getfullGraph($rootDir)
 	$jsonMetadaFile = $rootDir . '/metadata.json';
 	$metadaTempFile = $tempPath . '/metadata_' . $vaultName . '.temp';
 	$metadaTempFileSum = $tempPath . '/metadata_' . $vaultName . '.md5';
+	$notes = getGraphNotes($rootDir);
 
-
-
-	if (!is_file($jsonMetadaFile)) {
+	if (count($notes) === 0) {
 		return;
 	}
 
-	// check if metadata file has changed
-	if (is_file($metadaTempFile) and isCached($jsonMetadaFile, $metadaTempFileSum)) {
-		return file_get_contents($metadaTempFile);
+	$graphSourceHash = getGraphSourceHash($notes, $jsonMetadaFile);
+	if (is_file($metadaTempFile) && is_file($metadaTempFileSum)) {
+		$cachedHash = trim(file_get_contents($metadaTempFileSum));
+		if (hash_equals($graphSourceHash, $cachedHash)) {
+			return file_get_contents($metadaTempFile);
+		}
 	}
 
-	// metadata has changed / was not cached
-	$jsonData = file_get_contents($jsonMetadaFile);
-
-	if ($jsonData === false) {
-		return;
+	$json_obj = array();
+	if (is_file($jsonMetadaFile)) {
+		$jsonData = file_get_contents($jsonMetadaFile);
+		$metadata = $jsonData === false ? null : json_decode($jsonData, true);
+		if (is_array($metadata)) {
+			$json_obj = array_values($metadata);
+		}
 	}
 
-	$json_obj = json_decode($jsonData, true);
-	if ($json_obj === null) {
-		return;
+	$metadataIndexes = array();
+	foreach ($json_obj as $index => &$node) {
+		if (!is_array($node) || !isset($node['relativePath'])) {
+			continue;
+		}
+
+		$nodePath = normaliseGraphPath(preg_replace('/\.md$/i', '', rawurldecode($node['relativePath'])));
+		if ($nodePath === null || !isset($notes[$nodePath])) {
+			continue;
+		}
+
+		$node['relativePath'] = $nodePath . '.md';
+		$node['fileName'] = $node['fileName'] ?? $notes[$nodePath]['fileName'];
+		$metadataIndexes[$nodePath] = $index;
+	}
+	unset($node);
+
+	foreach ($notes as $nodePath => $note) {
+		if (!isset($metadataIndexes[$nodePath])) {
+			$metadataIndexes[$nodePath] = count($json_obj);
+			$json_obj[] = array(
+				'relativePath' => $nodePath . '.md',
+				'fileName' => $note['fileName'],
+				'links' => array(),
+			);
+		}
+	}
+
+	$notePaths = array_fill_keys(array_keys($notes), true);
+	$basenamePaths = array();
+	foreach (array_keys($notes) as $nodePath) {
+		$basename = mb_basename($nodePath);
+		$basenamePaths[$basename][] = $nodePath;
+	}
+
+	foreach ($notes as $sourcePath => $note) {
+		$content = file_get_contents($note['filePath']);
+		if ($content === false) {
+			continue;
+		}
+
+		$nodeIndex = $metadataIndexes[$sourcePath];
+		if (!isset($json_obj[$nodeIndex]['links']) || !is_array($json_obj[$nodeIndex]['links'])) {
+			$json_obj[$nodeIndex]['links'] = array();
+		}
+
+		$existingTargets = array();
+		foreach ($json_obj[$nodeIndex]['links'] as $link) {
+			if (isset($link['relativePath'])) {
+				$targetPath = normaliseGraphPath(preg_replace('/\.md$/i', '', rawurldecode($link['relativePath'])));
+				if ($targetPath !== null) {
+					$existingTargets[$targetPath] = true;
+				}
+			}
+		}
+
+		foreach (extractGraphNoteLinks($content, $sourcePath, $notePaths, $basenamePaths) as $targetPath) {
+			if (!isset($existingTargets[$targetPath])) {
+				$json_obj[$nodeIndex]['links'][] = array('relativePath' => $targetPath . '.md');
+				$existingTargets[$targetPath] = true;
+			}
+		}
 	}
 
 	$graphNodes = array();
@@ -676,8 +956,7 @@ function getfullGraph($rootDir)
 	fclose($metadaTempFile_handler);
 
 	$metadaTempFile_handler = fopen($metadaTempFileSum, "w") or die("Unable to open file!");
-	$md5_filesum = md5_file($jsonMetadaFile);
-	fwrite($metadaTempFile_handler, $md5_filesum);
+	fwrite($metadaTempFile_handler, $graphSourceHash);
 	fclose($metadaTempFile_handler);
 
 	return $graphHTML;
