@@ -31,7 +31,7 @@ class PerliteParsedown extends Parsedown
         ':' => array('Url'),
         '<' => array('UrlTag', 'EmailTag', 'Markup', 'SpecialCharacter'),
         '>' => array('SpecialCharacter'),
-        '[' => array('Link', 'InternalMarkdownLink', 'InternalLink'),
+        '[' => array('InternalMarkdownLink', 'Link', 'InternalLink'),
         '#' => array('Tag'),
         '$' => array('Katex'),
         '_' => array('Emphasis'),
@@ -1296,31 +1296,55 @@ class PerliteParsedown extends Parsedown
         // Split Obsidian-style: file|label|popup
         $parts = explode('|', $raw);
         $linkFile = $parts[0];
-
-        $ext = pathinfo($linkFile, PATHINFO_EXTENSION);
-        $openNewTab = false;
-
-        if (in_array($ext, $this->allowedFileLinkTypes)) {
-            $openNewTab = true;
-        }
-
         $linkText = $parts[1] ?? $parts[0];
         $isPopup = isset($parts[2]);
 
         $popupClass = $isPopup ? ' internal-popup' : '';
         $popupIcon = $isPopup ? $this->popupIconSvg() : '';
 
-        // Determine relative traversal
+        // Same-document anchor
+        if (str_starts_with($linkFile, '#')) {
+            return array(
+                'extent' => strlen($matches[0]),
+                'element' => array(
+                    'name' => 'a',
+                    'text' => $linkText,
+                    'attributes' => array(
+                        'href' => '#' . ltrim($linkFile, '#'),
+                        'class' => 'internal-link' . $popupClass,
+                    ),
+                ),
+            );
+        }
+
+        $linkPath = preg_split('/[?#]/', $linkFile, 2)[0];
+        $ext = strtolower(pathinfo($linkPath, PATHINFO_EXTENSION));
+        $openNewTab = in_array($ext, $this->allowedFileLinkTypes, true);
+
+        // Perlite routes Markdown notes without exposing their .md extension.
+        if ($ext === 'md') {
+            $linkFile = preg_replace('/\.md(?=([?#]|$))/i', '', $linkFile, 1);
+        }
+
+        // Determine relative traversal. A leading slash means the vault root,
+        // not the web server root, because the vault itself is mounted below it.
         $path = $this->path;
+        $segments = explode('/', trim($this->path, '/'));
+        if ($segments === array('')) {
+            $segments = array();
+        }
 
-
-        if (str_starts_with($linkFile, '../')) {
+        if (str_starts_with($linkFile, '/')) {
+            $path = $segments[0] ?? '';
+            $linkFile = ltrim($linkFile, '/');
+        } elseif (str_starts_with($linkFile, '../')) {
             $depth = substr_count($linkFile, '../');
-            $segments = explode('/', $this->path);
-            $segments = array_slice($segments, 0, count($segments) - $depth);
+            $minimumDepth = count($segments) > 0 ? 1 : 0;
+            $segments = array_slice($segments, 0, max($minimumDepth, count($segments) - $depth));
             $path = implode('/', $segments);
             $linkFile = preg_replace('#^(\.\./)+#', '', $linkFile);
-
+        } else {
+            $linkFile = preg_replace('#^\./#', '', $linkFile);
         }
 
         // use only the file name for nice links
@@ -1330,30 +1354,13 @@ class PerliteParsedown extends Parsedown
             $linkText = $segments[0];
         }
 
-
         if ($openNewTab == false) {
             $segments = explode('/', $path);
             $segments = array_slice($segments, 1, count($segments));
             $path = implode('/', $segments);
         }
 
-
         $urlPath = ltrim($path . '/' . $linkFile, '/');
-
-        // Same-document anchor
-        if (str_starts_with($raw, '#')) {
-            return array(
-                'extent' => strlen($matches[0]),
-                'element' => array(
-                    'name' => 'a',
-                    'text' => $linkText,
-                    'attributes' => array(
-                        'href' => '#' . ltrim($raw, '#'),
-                        'class' => 'internal-link' . $popupClass,
-                    ),
-                ),
-            );
-        }
 
         // URL normalization (ported exactly)
         if ($openNewTab == false) {
@@ -1383,39 +1390,41 @@ class PerliteParsedown extends Parsedown
 
     protected function inlineInternalMarkdownLink($Excerpt)
     {
-        // Match [label](path) — but NOT external URLs
-        if (!preg_match('/^\[([^\]]+)\]\(([^)]+)\)/', $Excerpt['text'], $m)) {
+        // Use Parsedown's standard parser so titles, reference links and nested
+        // parentheses keep their normal Markdown behavior.
+        $Link = parent::inlineLink($Excerpt);
+
+        if ($Link === null || !isset($Link['element']['attributes']['href'])) {
             return;
         }
 
-        $label = $m[1];
-        $path = $m[2];
+        $path = $Link['element']['attributes']['href'];
 
-        // Reject external links explicitly
-        if (preg_match('#^[a-z][a-z0-9+.-]*://#i', $path)) {
+        // Let Perlite's regular Link handler render external/protocol links.
+        if ($path === '' || preg_match('#^[a-z][a-z0-9+.-]*:#i', $path) || str_starts_with($path, '//')) {
             return;
         }
 
-        // Reject protocol-relative URLs
-        if (str_starts_with($path, '//')) {
-            return;
+        // Anchors are internal, but do not need path resolution.
+        if (str_starts_with($path, '#')) {
+            $Link['element']['attributes']['class'] = 'internal-link';
+            return $Link;
         }
 
-        // Convert into Obsidian-style payload
-        // [[path|label]]
-        $synthetic = '[[' . $path . '|' . $label . ']]';
-
-        // Delegate to inlineInternalLink()
-        $result = $this->inlineInternalLink([
-            'text' => $synthetic,
-        ]);
+        // Delegate local paths to the same resolver used for Obsidian links.
+        $synthetic = '[[' . $path . '|' . $Link['element']['text'] . ']]';
+        $result = $this->inlineInternalLink(array('text' => $synthetic));
 
         if ($result === null) {
             return;
         }
 
-        // Adjust extent to original Markdown syntax length
-        $result['extent'] = strlen($m[0]);
+        $result['extent'] = $Link['extent'];
+        $result['element']['text'] = $Link['element']['text'];
+
+        if (!empty($Link['element']['attributes']['title'])) {
+            $result['element']['attributes']['title'] = $Link['element']['attributes']['title'];
+        }
 
         return $result;
     }
