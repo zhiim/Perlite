@@ -1552,9 +1552,11 @@ $(document).ready(function () {
   // load themes
   var dropDownValues = '<option value="Default">Obsidian Default</option>';
   var perliteDefault = ""
+  var availableThemes = []
   $('.theme').each(function (i) {
     themeName = $(this).data('themename');
     themeId = $('.theme')[i].id;
+    availableThemes.push(themeId);
     dropDownValues += '<option value="' + themeId + '">' + themeName + '</option>'
 
     // get current active
@@ -1578,27 +1580,31 @@ $(document).ready(function () {
     //enable selected if its not default
     selectedTheme = target.val()
 
-    if (selectedTheme !== 'Default') {
-      $('#' + target.val()).attr('disabled', false);
+    if (selectedTheme && selectedTheme !== 'Default') {
+      $('.theme').filter(function () {
+        return this.id === selectedTheme;
+      }).attr('disabled', false);
     }
 
-    localStorage.setItem('Theme', target.val());
+    localStorage.setItem('Theme', selectedTheme || 'Default');
 
   });
 
   //set active theme
-  if (localStorage.getItem('Theme')) {
-    $('#themeDropdown').val(localStorage.getItem('Theme'));
+  var savedTheme = localStorage.getItem('Theme');
+  if (savedTheme && (savedTheme === 'Default' || availableThemes.indexOf(savedTheme) !== -1)) {
+    $('#themeDropdown').val(savedTheme);
     $("#themeDropdown").trigger('change');
 
   } else {
-    $('#themeDropdown').val(perliteDefault);
+    localStorage.removeItem('Theme');
+    $('#themeDropdown').val(perliteDefault || 'Default');
   }
 
 
   // reset Theme
   $('#resetTheme').click(function () {
-    $('#themeDropdown').val(perliteDefault);
+    $('#themeDropdown').val(perliteDefault || 'Default');
     $('#themeDropdown').change();
     localStorage.removeItem('Theme');
   })

@@ -29,8 +29,6 @@ $vaultName = $rootDir;
 if (empty($uriPath))
 	$uriPath = empty(getenv('URI_PATH')) ? '/' : getenv('URI_PATH');
 
-
-
 // hide folders
 if (empty($hideFolders))
 	$hideFolders = getenv('HIDE_FOLDERS');
@@ -1001,43 +999,53 @@ function loadSettings($rootDir)
 	global $highlightJSLangs;
 
 
-	// get themes
+	// Prefer the vault's Obsidian theme pair; otherwise use Perlite's local pair.
+	$vaultRootPath = preg_match('#^(?:[A-Za-z]:[\\\\/]|/)#', $rootDir)
+		? rtrim($rootDir, '/\\')
+		: __DIR__ . '/' . trim($rootDir, '/\\');
+	$vaultThemesPath = $vaultRootPath . '/.obsidian/themes';
+	$vaultAppearanceFile = $vaultRootPath . '/.obsidian/appearance.json';
+	$perliteThemesPath = __DIR__ . '/themes';
+	$perliteAppearanceFile = __DIR__ . '/appearance.json';
+
+	if (is_dir($vaultThemesPath)) {
+		$themesPath = $vaultThemesPath;
+		$appearanceFile = $vaultAppearanceFile;
+		$themesUriPath = rtrim($uriPath, '/') . '/' . ltrim($rootDir . '/.obsidian/themes', '/');
+	} else {
+		$themesPath = $perliteThemesPath;
+		$appearanceFile = $perliteAppearanceFile;
+		$themesUriPath = rtrim($uriPath, '/') . '/themes';
+	}
+
 	$themes = "";
-	$folders = glob($rootDir . '/.obsidian/themes/*');
-	$appearanceFile = $rootDir . '/.obsidian/appearance.json';
-	$defaultTheme = "";
+	$folders = glob($themesPath . '/*') ?: array();
+	$activeTheme = "";
 
 	if (is_file($appearanceFile)) {
 		$jsonData = file_get_contents($appearanceFile);
 		if ($jsonData) {
 			$json_obj = json_decode($jsonData, true);
-			if ($json_obj) {
-
-				// if theme is set, set it as default
-				if (array_key_exists('cssTheme', $json_obj)) {
-					$defaultTheme = $json_obj["cssTheme"];
-				}
+			if (is_array($json_obj) && array_key_exists('cssTheme', $json_obj)) {
+				$activeTheme = $json_obj['cssTheme'];
 			}
 		}
 	}
 
-	// iterate the folders 
+	// iterate the folders
 	foreach ($folders as $folder) {
-		if (is_dir($folder)) {
+		if (is_dir($folder) && is_file($folder . '/theme.css')) {
 
-			$folderName = getFolderInfos($folder)[2];
+			$folderName = mb_basename($folder);
 			$folderClean = str_replace(' ', '_', $folderName);
-			$themePath = $uriPath . $rootDir . '/.obsidian/themes/' . $folderName . '/theme.css';
+			$themeHref = $themesUriPath . '/' . rawurlencode($folderName) . '/theme.css';
+			$folderNameHtml = htmlspecialchars($folderName, ENT_QUOTES, 'UTF-8');
+			$folderCleanHtml = htmlspecialchars($folderClean, ENT_QUOTES, 'UTF-8');
+			$themeHrefHtml = htmlspecialchars($themeHref, ENT_QUOTES, 'UTF-8');
+			$disabled = $activeTheme === $folderName ? '' : ' disabled="disabled"';
 
-			if ($defaultTheme === $folderName) {
-
-				$themes .= '<link data-themename="' . $folderName . '" class="theme" id="' . $folderClean . '" href="' . $themePath . '" type="text/css" rel="stylesheet">
+			$themes .= '<link data-themename="' . $folderNameHtml . '" class="theme" id="' . $folderCleanHtml . '" href="' . $themeHrefHtml . '" type="text/css" rel="stylesheet"' . $disabled . '>
 	';
-			} else {
-
-				$themes .= '<link data-themename="' . $folderName . '" class="theme" id="' . $folderClean . '" href="' . $themePath . '" type="text/css" rel="stylesheet" disabled="disabled">
-	';
-			}
 		}
 	}
 

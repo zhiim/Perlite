@@ -45,6 +45,15 @@ You can download the latest release from github or git clone the project and use
 - For non Docker please check [Setup](https://github.com/secure-77/Perlite/wiki/01---Setup-(no-Docker))
 - For Docker, please check [Docker Setup](https://github.com/secure-77/Perlite/wiki/02---Setup-Docker)
 
+### Theme locations
+
+Perlite uses one of these paired theme locations:
+
+1. `<NOTES_PATH>/.obsidian/themes` with `<NOTES_PATH>/.obsidian/appearance.json`
+2. `<Perlite>/themes` with `<Perlite>/appearance.json`
+
+The vault pair takes precedence whenever `<NOTES_PATH>/.obsidian/themes` exists. Otherwise Perlite uses its local pair. Theme and appearance locations are never mixed. Each theme must contain `<themes path>/<theme name>/theme.css`.
+
 
 ## Wiki
 Please check the [wiki](https://github.com/secure-77/Perlite/wiki), here you will find further information, for example:

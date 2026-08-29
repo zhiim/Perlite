@@ -8,6 +8,8 @@ WORKDIR /var/www/perlite/
 COPY ./index.php ./
 COPY ./helper.php ./
 COPY ./content.php ./
+COPY ./appearance.json ./
+COPY ./themes/ ./themes/
 COPY ./*.svg ./
 COPY ./*.ico ./
 COPY ./.styles/ ./.styles/
