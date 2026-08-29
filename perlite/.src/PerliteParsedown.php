@@ -1028,6 +1028,34 @@ class PerliteParsedown extends Parsedown
         );
     }
 
+    protected function inlineImage($Excerpt)
+    {
+        $Inline = parent::inlineImage($Excerpt);
+
+        if (!isset($Inline['element']['attributes']['src'])) {
+            return $Inline;
+        }
+
+        $src = $Inline['element']['attributes']['src'];
+
+        // Markdown image paths are relative to the current note, while the
+        // browser URL does not include the vault directory (for example Demo).
+        if ($src !== '' && !preg_match('#^(?:[a-z][a-z0-9+.-]*:|//|/)#i', $src)) {
+            $Inline['element']['attributes']['src'] =
+                rtrim($this->uriPath . $this->path, '/') . '/' . ltrim($src, '/');
+        }
+
+        // inlineImage() delegates to Perlite's external-link parser, so these
+        // link-only attributes otherwise leak onto the generated <img> tag.
+        unset(
+            $Inline['element']['attributes']['class'],
+            $Inline['element']['attributes']['target'],
+            $Inline['element']['attributes']['rel']
+        );
+
+        return $Inline;
+    }
+
     # adjusted to support nested elements
     protected function element(array $Element)
     {
