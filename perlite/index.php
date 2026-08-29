@@ -37,7 +37,7 @@ $jsonGraphData = getfullGraph($rootDir);
     <?php echo loadSettings($rootDir); ?>
 
     <link id="highlight-js" rel="stylesheet" href="<?php echo $uriPath ?>.styles/atom-one-dark.min.css" type="text/css">
-    <link rel="stylesheet" href="<?php echo $uriPath ?>.styles/perlite.css" type="text/css">
+    <link rel="stylesheet" href="<?php echo $uriPath ?>.styles/perlite.css?v=<?php echo filemtime(__DIR__ . '/.styles/perlite.css'); ?>" type="text/css">
     <link rel="stylesheet" href="<?php echo $uriPath ?>.styles/vis-network.min.css" type="text/css">
     <link rel="stylesheet" href="<?php echo $uriPath ?>.styles/katex.min.css" type="text/css">
     <link rel="icon" type="image/x-icon" href="<?php echo $uriPath ?>favicon.ico">
@@ -583,6 +583,16 @@ $jsonGraphData = getfullGraph($rootDir);
                                         </div>
                                     </div>
                                     <div class="markdown-reading-view" style="width: 100%; height: 100%; ">
+                                        <button id="backToTop" class="clickable-icon back-to-top" type="button"
+                                            aria-label="Back to top" aria-hidden="true" tabindex="-1">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"
+                                                viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                                                class="svg-icon lucide-arrow-up">
+                                                <path d="m5 12 7-7 7 7"></path>
+                                                <path d="M12 19V5"></path>
+                                            </svg>
+                                        </button>
                                         <div class="markdown-preview-view markdown-rendered node-insert-event allow-fold-headings show-indentation-guide allow-fold-lists"
                                             style="tab-size: 4;">
                                             <div class="markdown-preview-sizer markdown-preview-section"
@@ -1069,7 +1079,7 @@ $jsonGraphData = getfullGraph($rootDir);
 
 
 </div>
-<script src="<?php echo $uriPath ?>.js/perlite.js"></script>
+<script src="<?php echo $uriPath ?>.js/perlite.js?v=<?php echo filemtime(__DIR__ . '/.js/perlite.js'); ?>"></script>
 </body>
 
 </html>

@@ -1208,6 +1208,26 @@ $(document).ready(function () {
     systemColorScheme.addListener(handleSystemColorSchemeChange);
   }
 
+  // Back to top
+  var markdownPreview = $('.markdown-reading-view > .markdown-preview-view');
+  var backToTopButton = $('#backToTop');
+
+  function updateBackToTopButton() {
+    var isVisible = markdownPreview.scrollTop() > 300;
+
+    backToTopButton.toggleClass('is-visible', isVisible);
+    backToTopButton.attr('aria-hidden', isVisible ? 'false' : 'true');
+    backToTopButton.attr('tabindex', isVisible ? '0' : '-1');
+  }
+
+  markdownPreview.on('scroll', updateBackToTopButton);
+  updateBackToTopButton();
+
+  backToTopButton.click(function () {
+    var animationDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300;
+    markdownPreview.stop(true).animate({ scrollTop: 0 }, animationDuration);
+  });
+
   // popUp Setting
   if (localStorage.getItem('popUpEnabled') === 'true') {
     $('.popUpSetting').addClass('is-enabled')
