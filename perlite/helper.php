@@ -19,6 +19,7 @@ if (file_exists("settings.php")) {
 
 
 $avFiles = array();
+$hiddenAvFiles = array();
 
 // replace with your Vault Folder
 if (empty($rootDir))
@@ -32,6 +33,10 @@ if (empty($uriPath))
 // hide folders
 if (empty($hideFolders))
 	$hideFolders = getenv('HIDE_FOLDERS');
+
+// hide files by their exact filename (including extension)
+if (empty($hideFiles))
+	$hideFiles = getenv('HIDE_FILES');
 
 // allow access to md files in hidden folders
 if (!isset($hiddenFileAccess))
@@ -166,17 +171,33 @@ $aboutpath = getFileInfos($rootDir . '/' . $about)[0];
 $indexpath = getFileInfos($rootDir . '/' . $index)[0];
 $aboutpath = '/' . $aboutpath;
 $indexpath = '/' . $indexpath;
-array_push($avFiles, $aboutpath);
-array_push($avFiles, $indexpath);
-
-
 
 // hide folders
 if (strcmp($hideFolders, '')) {
-
 	$hideFolders = explode(',', $hideFolders);
 } else {
 	$hideFolders = array();
+}
+
+// hide files
+if (strcmp($hideFiles, '')) {
+	$hideFiles = array_map('trim', explode(',', $hideFiles));
+	$hideFiles = array_values(array_filter($hideFiles, static function ($filename) {
+		return $filename !== '';
+	}));
+} else {
+	$hideFiles = array();
+}
+
+if (isHiddenFile($aboutpath)) {
+	array_push($hiddenAvFiles, $aboutpath);
+} else {
+	array_push($avFiles, $aboutpath);
+}
+if (isHiddenFile($indexpath)) {
+	array_push($hiddenAvFiles, $indexpath);
+} else {
+	array_push($avFiles, $indexpath);
 }
 
 // path management
@@ -202,6 +223,7 @@ function menu($dir, $folder = '')
 
 	global $hiddenFileAccess;
 	global $avFiles;
+	global $hiddenAvFiles;
   global $useZettelkastenFilenames;
 	$html = '';
 	// get all files from current dir
@@ -251,6 +273,14 @@ function menu($dir, $folder = '')
       $pathInfo = getFileInfos($file);
       $relativePathForURL = $pathInfo[0];
       $baseFilenameWithoutExtension = $pathInfo[1];
+      $urlClickPath = '/' . $relativePathForURL;
+
+      // Hidden files remain addressable by URL, but are omitted from listings.
+      if (isHiddenFile($file)) {
+        array_push($hiddenAvFiles, $urlClickPath);
+        continue;
+      }
+      array_push($avFiles, $urlClickPath);
 
       $displayTitle = "";
 
@@ -260,8 +290,6 @@ function menu($dir, $folder = '')
         $displayTitle = $baseFilenameWithoutExtension;
       }
 
-      $urlClickPath = '/' . $relativePathForURL;
-      array_push($avFiles, $urlClickPath);
       $pathCleanForJS = rawurlencode($urlClickPath);
       
       // Create a unique ID for the HTML element
@@ -318,7 +346,7 @@ function search($dir, $searchfor, $folder = '')
 			}
 		} else {
 
-			if (isMDFile($file)) {
+			if (isMDFile($file) && !isHiddenFile($file)) {
 
 				$pathClean = getFileInfos($file)[0];
 				$urlPathClean = rawurlencode($pathClean);
@@ -376,18 +404,39 @@ function search($dir, $searchfor, $folder = '')
 	return $result;
 }
 
-// check if file is a md file
-function isMDFile($file)
+// check if a filename matches one of the configured shell-style patterns
+function isHiddenFile($file)
 {
+	global $hideFiles;
 
-	$fileinfo = pathinfo($file);
+	$filename = mb_basename($file);
+	$extension = pathinfo($filename, PATHINFO_EXTENSION);
+	$filenames = array($filename);
 
+	// Navigation paths omit the .md suffix, so support patterns with or without it.
+	if ($extension !== '') {
+		$filenames[] = substr($filename, 0, -(strlen($extension) + 1));
+	} else {
+		$filenames[] = $filename . '.md';
+	}
 
-	if (isset($fileinfo['extension']) and strtolower($fileinfo['extension']) == 'md') {
-		return true;
+	foreach ($hideFiles as $pattern) {
+		foreach ($filenames as $candidate) {
+			if (fnmatch($pattern, $candidate)) {
+				return true;
+			}
+		}
 	}
 
 	return false;
+}
+
+// check if file is a md file
+function isMDFile($file)
+{
+	$fileinfo = pathinfo($file);
+
+	return isset($fileinfo['extension']) && strtolower($fileinfo['extension']) === 'md';
 }
 
 function getFileInfos($file)
@@ -508,7 +557,7 @@ function getGraphNotes($rootDir)
 		$relativePath = ltrim(str_replace('\\', '/', $requestPath), '/');
 		$filePath = $rootDir . '/' . $relativePath . '.md';
 
-		if ($relativePath === '' || !is_file($filePath)) {
+		if ($relativePath === '' || !is_file($filePath) || isHiddenFile($filePath)) {
 			continue;
 		}
 

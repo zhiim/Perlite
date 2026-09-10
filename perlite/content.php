@@ -117,13 +117,15 @@ function parseContent($requestFile)
 function getContent($requestFile)
 {
 	global $avFiles;
+	global $hiddenAvFiles;
 	global $path;
 	global $cleanFile;
 	global $rootDir;
 	$content = '';
 
-	// check if file is in array
-	if (in_array($requestFile, $avFiles, true)) {
+	// Hidden files are deliberately omitted from navigation/search, but remain
+	// readable when their exact URL is known.
+	if (in_array($requestFile, $avFiles, true) || in_array($requestFile, $hiddenAvFiles, true)) {
 		$cleanFile = $requestFile;
 		$n = strrpos($requestFile, "/");
 		$path = substr($requestFile, 0, $n);

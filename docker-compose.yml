@@ -6,6 +6,7 @@ services:
     environment:
       - NOTES_PATH=Demo
       - HIDE_FOLDERS=docs,private,trash
+      - HIDE_FILES=*.excalidraw.md
       - HIDDEN_FILE_ACCESS=false
       - LINE_BREAKS=true
       - ABSOLUTE_PATHS=false
@@ -41,8 +42,7 @@ services:
       - 80:80
     volumes:
       - ./web/config/perlite.conf:/etc/nginx/conf.d/default.conf:ro
-    volumes_from: 
-      - perlite       
+    volumes_from:
+      - perlite
     depends_on:
       - perlite
-

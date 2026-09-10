@@ -21,6 +21,7 @@ $showTOC = true;
 $showLocalGraph = true;
 $font_size = "15";
 $hideFolders = "docs,trash";
+$hideFiles = "*.excalidraw.md";  // comma-separated filename patterns; supports *, ? and []
 $niceLinks = true;
 
 
