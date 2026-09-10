@@ -55,7 +55,7 @@ $jsonGraphData = getfullGraph($rootDir);
 
 
 <body
-    class="theme-dark mod-windows is-frameless is-hidden-frameless obsidian-app styled-scrollbars show-ribbon show-view-header is-maximized is-focused show-inline-title"
+    class="theme-dark mod-windows is-frameless is-hidden-frameless obsidian-app styled-scrollbars show-ribbon show-view-header is-maximized is-focused<?php echo $showInlineTitle ? ' show-inline-title' : ''; ?>"
     style="--zoom-factor:1; --font-text-size: <?php echo $font_size; ?>px;"></body>
 <title>
     <?php echo $title ?>
@@ -992,11 +992,11 @@ $jsonGraphData = getfullGraph($rootDir);
                     <div class="setting-item mod-toggle">
                         <div class="setting-item-info">
                             <div class="setting-item-name">Show inline title</div>
-                            <div class="setting-item-description">Displays the filename as an title inline with the
-                                file contents.</div>
+                            <div class="setting-item-description">Displays the filename as a title above the file
+                                contents.</div>
                         </div>
                         <div class="setting-item-control">
-                            <div class="checkbox-container is-enabled inlineTitleOption"><input type="checkbox"
+                            <div class="checkbox-container<?php echo $showInlineTitle ? ' is-enabled' : ''; ?> inlineTitleOption"><input type="checkbox"
                                     tabindex="0"></div>
                         </div>
                     </div>

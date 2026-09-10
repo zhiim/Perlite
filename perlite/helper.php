@@ -106,6 +106,10 @@ if (!isset($showTOC))
 if (!isset($showLocalGraph))
 	$showLocalGraph = empty(getenv('SHOW_LOCAL_GRAPH')) ? true : filter_var(getenv('SHOW_LOCAL_GRAPH'), FILTER_VALIDATE_BOOLEAN);
 
+// show the filename above the rendered Markdown content
+if (!isset($showInlineTitle))
+	$showInlineTitle = empty(getenv('SHOW_INLINE_TITLE')) ? false : filter_var(getenv('SHOW_INLINE_TITLE'), FILTER_VALIDATE_BOOLEAN);
+
 // Set home page from env/settings
 if (empty($index))
 	$index = empty(getenv('HOME_FILE')) ? "README" : getenv('HOME_FILE');
@@ -1036,6 +1040,7 @@ function loadSettings($rootDir)
 	global $disablePopHovers;
 	global $showTOC;
 	global $showLocalGraph;
+	global $showInlineTitle;
 	global $index;
 	global $siteTitle;
 	global $siteType;
@@ -1102,6 +1107,7 @@ function loadSettings($rootDir)
 	$defaultSettings = '<link id="disablePopHovers" data-option="' . ($disablePopHovers ? 'true' : 'false') . '">';
 	$defaultSettings .= '<link id="showTOC" data-option="' . ($showTOC ? 'true' : 'false') . '">';
 	$defaultSettings .= '<link id="showLocalGraph" data-option="' . ($showLocalGraph ? 'true' : 'false') . '">';
+	$defaultSettings .= '<link id="showInlineTitle" data-option="' . ($showInlineTitle ? 'true' : 'false') . '">';
 	$defaultSettings .= '<link id="index" data-option="' . $index . '">';
 	$defaultSettings .= '<link id="uri_path" data-option="' . $uriPath . '">';
 

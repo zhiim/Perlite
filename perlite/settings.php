@@ -19,6 +19,7 @@ $lineBreaks = true;
 $disablePopHovers = false;
 $showTOC = true;
 $showLocalGraph = true;
+$showInlineTitle = false;
 $font_size = "15";
 $hideFolders = "docs,trash";
 $hideFiles = "*.excalidraw.md";  // comma-separated filename patterns; supports *, ? and []
