@@ -92,15 +92,97 @@ function slugURL(targetPath) {
 
 
 
-/**
- * scroll to anchor
- * @param {String} aid
- */
-function scrollToAnchor(aid) {
-  var aTag = $("a[name='" + aid + "']");
-  $('html,body,div').animate({ scrollTop: aTag.offset().top }, 'slow');
+let noteDiagramsReady = Promise.resolve();
+
+function buildNoteOutline(content, outline) {
+  const entries = document.createDocumentFragment();
+  const usedIds = new Set();
+  const levels = [];
+
+  for (const heading of content.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+    const title = heading.textContent.trim();
+    const legacySlug = title.toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]/g, '');
+    const oldOutlineId = title.replace(/ /g, '_');
+    const base = heading.id || (/^[\x20-\x7e]+$/.test(title) && legacySlug) || oldOutlineId || 'heading';
+    heading.dataset.oldOutlineId = oldOutlineId;
+    heading.dataset.legacySlug = legacySlug;
+    let id = base;
+    for (let suffix = 2; usedIds.has(id); suffix++) id = `${base}-${suffix}`;
+    usedIds.add(id);
+    heading.id = id;
+
+    const level = Number(heading.tagName.slice(1));
+    while (levels.length && levels[levels.length - 1] >= level) levels.pop();
+
+    const row = document.createElement('div');
+    row.className = 'tree-item-self is-clickable toc-item';
+    row.style.setProperty('--toc-depth', levels.length);
+    levels.push(level);
+
+    const link = document.createElement('a');
+    link.href = `#${encodeURIComponent(id)}`;
+    link.dataset.noteAnchor = id;
+    link.textContent = title;
+    row.append(link);
+    entries.append(row);
+  }
+
+  outline.replaceChildren(entries);
 }
 
+function jumpToNoteHeading(id) {
+  const headings = Array.from(document.querySelectorAll('#mdContent :is(h1, h2, h3, h4, h5, h6)'));
+  const heading = headings.find((element) => element.id === id)
+    || headings.find((element) => element.dataset.oldOutlineId === id || element.dataset.legacySlug === id);
+  const pane = heading?.closest('.note-reading-pane');
+  if (!pane) return;
+
+  const hash = window.location.hash;
+  void noteDiagramsReady.then(() => {
+    if (!heading.isConnected || window.location.hash !== hash) return;
+    const top = pane.scrollTop + heading.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+    pane.scrollTop = top - 16;
+  });
+}
+
+let mermaidDiagramId = 0;
+
+async function renderMermaidDiagrams(content) {
+  for (const code of content.querySelectorAll('pre > code.language-mermaid')) {
+    const pre = code.parentElement;
+    if (!pre.isConnected || pre.closest('.mermaid-error-block')) continue;
+
+    // Measure in a connected element even when the eventual destination is a hidden popup.
+    const staging = document.createElement('div');
+    staging.className = 'mermaid-staging';
+    staging.setAttribute('aria-hidden', 'true');
+    document.body.append(staging);
+
+    try {
+      const { svg, bindFunctions } = await mermaid.render(`perlite-mermaid-${++mermaidDiagramId}`, code.textContent, staging);
+      if (!pre.isConnected) continue;
+
+      const diagram = document.createElement('div');
+      diagram.className = 'mermaid-diagram';
+      diagram.innerHTML = svg;
+      pre.replaceWith(diagram);
+      bindFunctions?.(diagram);
+    } catch (error) {
+      if (!pre.isConnected) continue;
+
+      const fallback = document.createElement('div');
+      fallback.className = 'mermaid-error-block';
+      const notice = document.createElement('p');
+      notice.className = 'mermaid-error';
+      notice.textContent = 'Could not render this Mermaid diagram. Source shown below.';
+      pre.replaceWith(fallback);
+      fallback.append(notice, pre);
+      console.warn('Mermaid diagram could not be rendered:', error);
+    } finally {
+      staging.remove();
+    }
+  }
+}
 
 /**
  * get markdown content
@@ -128,11 +210,10 @@ function getContent(str, home = false, popHover = false, anchor = "") {
 
     }
 
-    mdContent = $("#mdContent")[0]
-
-
     $.ajax({
       url: requestPath, success: function (result) {
+        const mdContent = document.getElementById(popHover ? 'mdHoverContent' : 'mdContent');
+        const contentRoots = popHover ? [mdContent, document.getElementById('popUpContent')] : [mdContent];
 
         if (popHover == false) {
 
@@ -166,41 +247,7 @@ function getContent(str, home = false, popHover = false, anchor = "") {
               .attr("href", "obsidian://open?vault=" + encodeURIComponent($("p.vault").text()) + "&file=" + encodeURIComponent(title))
           }
 
-          // Outlines
-          var toc = "";
-          var level = 0;
-
-          document.getElementById("mdContent").innerHTML =
-            document.getElementById("mdContent").innerHTML.replace(
-              /<h([\d])>([^<]+)<\/h([\d])>/gi,
-              function (str, openLevel, titleText, closeLevel) {
-
-                if (openLevel != closeLevel) {
-                  return str;
-                }
-                if (openLevel > level) {
-                  toc += (new Array(openLevel - level + 1)).join('<div class="tree-item tree-item-children">');
-                } else if (openLevel < level) {
-                  toc += (new Array(level - openLevel + 1)).join("</div>");
-                }
-
-                level = parseInt(openLevel);
-
-                var anchor = titleText.replace(/ /g, "_");
-                toc += '<div class="tree-item-self is-clickable toc-item"><a href="#' + anchor + '">' + titleText
-                  + '</a></div>';
-
-                return "<h" + openLevel + "><a name='" + anchor + "' >"
-                  + "" + "</a>" + titleText + "</h" + closeLevel + ">";
-
-              }
-            );
-
-          if (level) {
-            toc += (new Array(level + 1)).join("</div></div>");
-          }
-
-          document.getElementById("toc").innerHTML = toc;
+          buildNoteOutline(mdContent, document.getElementById('toc'));
 
 
           // add Image Click popup
@@ -400,8 +447,6 @@ function getContent(str, home = false, popHover = false, anchor = "") {
           if ($('.metadataOption').hasClass('is-enabled')) {
             $('.metadata-properties-heading').trigger('click')
           }
-          mdContent = $("#mdContent")[0]
-
         // handle pop up and hover
         } else {
 
@@ -424,38 +469,38 @@ function getContent(str, home = false, popHover = false, anchor = "") {
 
           // show pophover
           $('.popover.hover-popover').css('display', 'unset');
-
-          mdContent = $("#mdHoverContent")[0]
-
         }
 
-        // highlight code
-        hljs.highlightAll();
+        if (!popHover) {
+          mdContent.querySelectorAll('table').forEach((table) => {
+            const scroll = document.createElement('div');
+            scroll.className = 'note-table-scroll';
+            table.replaceWith(scroll);
+            scroll.append(table);
+          });
+        }
 
-        var snippets = document.getElementsByTagName('pre');
-        var numberOfSnippets = snippets.length;
-        for (var i = 0; i < numberOfSnippets; i++) {
-          //code = snippets[i].getElementsByTagName('code')[0].innerText;
+        for (const content of contentRoots) {
+          content.querySelectorAll('pre > code:not(.language-mermaid)').forEach((code) => {
+            hljs.highlightElement(code);
+            const pre = code.parentElement;
+            pre.classList.add('hljs');
 
-          snippets[i].classList.add('hljs'); // append copy button to pre tag
-
-          snippets[i].innerHTML = '<button class="copy-code-button">Copy</button>' + snippets[i].innerHTML; // append copy button
-
-          snippets[i].getElementsByClassName('copy-code-button')[0].addEventListener("click", function () {
-            this.innerText = 'Copying..';
-            button = this;
-            code = $(button).next()[0].innerText
-            navigator.clipboard.writeText(code).then(function () {
-              button.innerText = 'Copied!';
-            }, function (err) {
-              button.innerText = 'Cant Copy!';
-              console.error('Async: Could not copy Code: ', err);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'copy-code-button';
+            button.textContent = 'Copy';
+            pre.prepend(button);
+            button.addEventListener('click', async () => {
+              try {
+                await navigator.clipboard.writeText(code.textContent);
+                button.textContent = 'Copied!';
+              } catch (error) {
+                button.textContent = "Can't copy";
+                console.error('Could not copy code:', error);
+              }
+              setTimeout(() => { button.textContent = 'Copy'; }, 1000);
             });
-
-            setTimeout(function () {
-              button.innerText = 'Copy';
-            }, 1000)
-
           });
         }
 
@@ -487,7 +532,7 @@ function getContent(str, home = false, popHover = false, anchor = "") {
         // Add click event to copy link
         copyLink.addEventListener("click", (event) => {
           event.preventDefault();
-          const url = `${window.location.origin}${window.location.pathname}#${heading.id}`;
+          const url = `${window.location.origin}${window.location.pathname}${window.location.search}#${encodeURIComponent(heading.id)}`;
           navigator.clipboard.writeText(url);
 
           // Visual feedback
@@ -516,34 +561,15 @@ function getContent(str, home = false, popHover = false, anchor = "") {
           }
         );
 
-        // clean internal links in mermaid elements
-        var mermaids = document.getElementsByClassName("language-mermaid");
-
-        for (var i = 0; i < mermaids.length; i++) {
-
-          var mermaidLinks = mermaids[i].getElementsByTagName('a');
-
-          for (f = 0; f < mermaidLinks.length;) {
-
-            var linkElement = mermaidLinks[f]
-
-            if (linkElement.getAttribute("href").startsWith(uriPath)) {
-
-              var textonly = '[[' + linkElement.innerHTML + ']]';
-              linkElement.replaceWith(textonly)
-            }
-
+        if (popHover) {
+          contentRoots.forEach((content) => { void renderMermaidDiagrams(content); });
+        } else {
+          noteDiagramsReady = renderMermaidDiagrams(mdContent);
+          if (anchor) {
+            let id = anchor.slice(1);
+            try { id = decodeURIComponent(id); } catch { /* Keep a literal percent sign. */ }
+            jumpToNoteHeading(id);
           }
-
-        }
-
-        //render mermaid
-        mermaid.init(undefined, document.querySelectorAll(".language-mermaid"));
-
-        //scroll to anchor
-
-        if (anchor != "") {
-          scrollToAnchor(anchor.substring(1));
         }
 
 
@@ -2044,7 +2070,15 @@ $(document).ready(function () {
 
   });
 
-  // open random note
+  // Both the sidebar and the mobile TOC use the same heading targets.
+  $(document).on('click', '#toc a[data-note-anchor], #popUpContent a[data-note-anchor]', function (e) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (this.closest('#popUpContent')) $('#popUp').hide();
+    history.replaceState(history.state, '', this.hash);
+    jumpToNoteHeading(this.dataset.noteAnchor);
+  });
+
   $('.clickable-icon.side-dock-ribbon-action[aria-label="Open TOC"]').click(function (e) {
 
     console.log("open TOC")
@@ -2115,7 +2149,7 @@ $(document).ready(function () {
 
 
   // init mermaid
-  mermaid.initialize({ startOnLoad: false, 'securityLevel': 'Strict', 'theme': 'dark' });
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'dark' });
 
 
   // handle browser history 

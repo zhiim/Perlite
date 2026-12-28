@@ -593,10 +593,9 @@ $jsonGraphData = getfullGraph($rootDir);
                                                 <path d="M12 19V5"></path>
                                             </svg>
                                         </button>
-                                        <div class="markdown-preview-view markdown-rendered node-insert-event allow-fold-headings show-indentation-guide allow-fold-lists"
+                                        <div class="markdown-preview-view markdown-rendered node-insert-event allow-fold-headings show-indentation-guide allow-fold-lists note-reading-pane"
                                             style="tab-size: 4;">
-                                            <div class="markdown-preview-sizer markdown-preview-section"
-                                                style="padding-bottom: 200px; min-height: 500px;">
+                                            <div class="markdown-preview-sizer markdown-preview-section">
                                                 <div class="markdown-preview-pusher"
                                                     style="width: 1px; height: 0.1px; margin-bottom: 0px;"></div>
                                                 <div class="inline-title" tabindex="-1" enterkeyhint="done"></div>
